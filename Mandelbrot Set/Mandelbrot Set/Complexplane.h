@@ -37,6 +37,7 @@ private:
     State m_state;
 
     VertexArray m_vArray;
+    void calculateRows(int startRow, int endRow);
 
 public:
 
