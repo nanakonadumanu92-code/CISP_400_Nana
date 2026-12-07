@@ -1,5 +1,6 @@
 #include "Complexplane.h"
-
+#include <thread>
+#include <vector>
 ComplexPlane::ComplexPlane(int pixelWidth, int pixelHeight)
 {
 
@@ -19,26 +20,74 @@ void ComplexPlane::draw(RenderTarget& target, RenderStates states) const
 	target.draw(m_vArray, states);
 }
 
+void ComplexPlane::calculateRows(int startRow, int endRow)
+{
+    for (int i = startRow; i < endRow; i++)
+    {
+        for (unsigned int j = 0; j < m_pixel_size.x; j++)
+        {
+            int index = j + i * m_pixel_size.x;
+
+            m_vArray[index].position =
+                Vector2f((float)j, (float)i);
+
+            Vector2f coord =
+                mapPixelToCoords(Vector2i(j, i));
+
+            size_t count =
+                countIterations(coord);
+
+            Uint8 r, g, b;
+
+            iterationsToRGB(count, r, g, b);
+
+            m_vArray[index].color =
+                Color(r, g, b);
+        }
+    }
+}
 void ComplexPlane::updateRender()
 {
-	if(m_state == State::CALCULATING)
-	{
-		for (unsigned int j = 0; j < m_pixel_size.x; j++)
-		{
-			for (unsigned int i = 0; i < m_pixel_size.y; i++)
-			{
+    if (m_state == PlaneState::CALCULATING)
+    {
+        unsigned int numThreads =
+            std::thread::hardware_concurrency();
 
-				m_vArray[j + i * m_pixel_size.x].position = Vector2f((float)j, (float)i);
-				Vector2f coord = mapPixelToCoords(Vector2i(j, i));
-				size_t count = countIterations(coord);
-				Uint8 r, g, b;
-				iterationsToRGB(count, r, g, b);
-				m_vArray[j + i * m_pixel_size.x].color = Color(r, g, b);
-			}
-		}
-		m_state = State::DISPLAYING;
-	}
+        if (numThreads == 0)
+            numThreads = 4;
 
+        std::vector<std::thread> workers;
+
+        int rowsPerThread =
+            m_pixel_size.y / numThreads;
+
+        for (unsigned int t = 0;
+             t < numThreads;
+             t++)
+        {
+            int startRow =
+                t * rowsPerThread;
+
+            int endRow =
+                (t == numThreads - 1)
+                ? m_pixel_size.y
+                : startRow + rowsPerThread;
+
+            workers.push_back(
+                std::thread(
+                    &ComplexPlane::calculateRows,
+                    this,
+                    startRow,
+                    endRow));
+        }
+
+        for (auto& th : workers)
+        {
+            th.join();
+        }
+
+        m_state = PlaneState::DISPLAYING;
+    }
 }
 void ComplexPlane::zoomIn()
 {
